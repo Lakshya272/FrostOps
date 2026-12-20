@@ -1,0 +1,111 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  FrostOps — Zero-Touch Q4 Enterprise Account Intelligence & CRM Routing
+  powered by AWS Strands Agents, AWS Lambda, API Gateway, DynamoDB, and S3.
+
+Globals:
+  Function:
+    Timeout: 60
+    MemorySize: 1024
+    Runtime: python3.13
+    Architectures:
+      - x86_64
+
+Parameters:
+  GeminiApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+  TavilyApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+  HubSpotAccessToken:
+    Type: String
+    NoEcho: true
+    Default: ""
+  HubSpotPortalId:
+    Type: String
+    Default: ""
+  SlackWebhookUrl:
+    Type: String
+    NoEcho: true
+    Default: ""
+  CorsOrigins:
+    Type: String
+    Default: "http://localhost:3000"
+
+Resources:
+  FrostOpsApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: lambda_handler.handler
+      Description: FrostOps FastAPI + AWS Strands Agents serverless backend
+      Environment:
+        Variables:
+          GEMINI_API_KEY: !Ref GeminiApiKey
+          TAVILY_API_KEY: !Ref TavilyApiKey
+          HUBSPOT_ACCESS_TOKEN: !Ref HubSpotAccessToken
+          HUBSPOT_PORTAL_ID: !Ref HubSpotPortalId
+          SLACK_WEBHOOK_URL: !Ref SlackWebhookUrl
+          CORS_ORIGINS: !Ref CorsOrigins
+          DYNAMODB_TABLE: !Ref FrostOpsRunsTable
+          SNAPSHOT_BUCKET: !Ref FrostOpsSnapshotsBucket
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FrostOpsRunsTable
+        - S3CrudPolicy:
+            BucketName: !Ref FrostOpsSnapshotsBucket
+      Events:
+        ApiProxy:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: ANY
+        ApiRoot:
+          Type: HttpApi
+          Properties:
+            Path: /
+            Method: ANY
+
+  FrostOpsRunsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: run_id
+          AttributeType: S
+        - AttributeName: domain
+          AttributeType: S
+      KeySchema:
+        - AttributeName: run_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: domain-index
+          KeySchema:
+            - AttributeName: domain
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  FrostOpsSnapshotsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+Outputs:
+  FrostOpsApiUrl:
+    Description: "AWS API Gateway HTTP API endpoint URL for FrostOps"
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/"
+  FrostOpsDynamoTable:
+    Description: "DynamoDB table storing FrostOps account intelligence runs"
+    Value: !Ref FrostOpsRunsTable
+  FrostOpsSnapshotsBucketName:
+    Description: "S3 bucket storing FrostOps demo and audit snapshots"
+    Value: !Ref FrostOpsSnapshotsBucket
