@@ -1,10 +1,11 @@
 "use client";
 
 import React from "react";
-import { BookOpen, Database, RefreshCw, Sliders } from "lucide-react";
+import { BookOpen, Building2, Database, RefreshCw, Sliders } from "lucide-react";
 import type {
   AggregateMetrics,
   HealthResponse,
+  ICPConfig,
   RoutingPolicy,
 } from "@/lib/types";
 
@@ -12,10 +13,12 @@ interface TopBarProps {
   health: HealthResponse | null;
   metrics: AggregateMetrics | null;
   policy: RoutingPolicy;
+  icpConfig: ICPConfig;
   seeding: boolean;
   onSeedDemo: () => void;
   onOpenHowItWorks: () => void;
   onOpenPolicy: () => void;
+  onOpenWorkspaceConfig: () => void;
 }
 
 function StatusDot({
@@ -52,10 +55,12 @@ export function TopBar({
   health,
   metrics,
   policy,
+  icpConfig,
   seeding,
   onSeedDemo,
   onOpenHowItWorks,
   onOpenPolicy,
+  onOpenWorkspaceConfig,
 }: TopBarProps) {
   const ints = health?.integrations;
   const totalCitations =
@@ -83,7 +88,7 @@ export function TopBar({
             </span>
             <span className="text-xs text-[#82807A]">·</span>
             <span className="text-xs font-medium text-[#5C5B57]">
-              Autonomous RevOps Intelligence &amp; Governance → HubSpot + Slack
+              {icpConfig.persona.company_name} ({icpConfig.persona.target_icp_label})
             </span>
           </div>
         </div>
@@ -124,6 +129,15 @@ export function TopBar({
           />
 
           <div className="mx-1 hidden h-4 w-px bg-[#E6E5E0] sm:block" />
+
+          <button
+            type="button"
+            onClick={onOpenWorkspaceConfig}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#141413]/25 bg-white px-2.5 py-1.5 text-xs font-medium text-[#141413] transition-colors hover:bg-[#F4F3EE]"
+          >
+            <Building2 className="h-3.5 w-3.5 text-[#141413]" />
+            <span>ICP &amp; Plays</span>
+          </button>
 
           <button
             type="button"

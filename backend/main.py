@@ -27,7 +27,13 @@ from models import (
 )
 from services.db import run_store
 from services.gemini_client import get_gemini_status
-from services.icp_config import load_icp_config
+from services.icp_config import (
+    ICPConfig,
+    get_icp_config,
+    load_icp_config,
+    reset_icp_config_to_yaml,
+    set_active_icp_config,
+)
 from services.pipeline import (
     analyze_account,
     analyze_batch,
@@ -47,13 +53,21 @@ logger = logging.getLogger("signalops")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     cfg = load_icp_config()
+    await run_store.init()
+    stored_cfg = await run_store.get_workspace_icp_config()
+    if stored_cfg:
+        try:
+            cfg = set_active_icp_config(ICPConfig.model_validate_json(stored_cfg))
+        except Exception:  # noqa: BLE001
+            set_active_icp_config(cfg)
+    else:
+        set_active_icp_config(cfg)
     logger.info(
         "Validated ICP config: persona='%s' target_icp='%s' tier1>=%d",
         cfg.persona.company_name,
         cfg.persona.target_icp_label,
         cfg.routing_defaults.tier1_cutoff,
     )
-    await run_store.init()
     await run_store.hydrate_from_snapshot_if_empty()
     await hubspot_watcher.start()
     try:
@@ -135,6 +149,35 @@ async def health_check() -> dict[str, Any]:
 async def api_aws_status() -> dict[str, Any]:
     """Return AWS Strands Agents + AWS SAM / Lambda runtime capabilities."""
     return get_aws_runtime_status()
+
+
+# ---- Live Workspace ICP & Playbook Configuration ----
+@app.get("/api/config/icp", response_model=ICPConfig)
+async def api_get_icp_config() -> ICPConfig:
+    """Return the active declarative ICP, Persona, Plays, and Fast-Gate configuration."""
+    return get_icp_config()
+
+
+@app.put("/api/config/icp", response_model=ICPConfig)
+async def api_update_icp_config(updated: ICPConfig) -> ICPConfig:
+    """Validate and persist updated Workspace ICP & Playbook config live without restart."""
+    saved = set_active_icp_config(updated)
+    await run_store.save_workspace_icp_config(saved.model_dump_json())
+    await run_store.add_watcher_event(
+        event_type="icp_config_updated",
+        message=(
+            f"Workspace ICP updated: '{saved.persona.company_name}' "
+            f"targeting {saved.persona.target_icp_label} (>= ${saved.persona.min_icp_revenue_billions}B)."
+        ),
+    )
+    return saved
+
+
+@app.post("/api/config/icp/reset", response_model=ICPConfig)
+async def api_reset_icp_config() -> ICPConfig:
+    """Reset workspace configuration back to config/icp_config.yaml defaults."""
+    await run_store.delete_workspace_icp_config()
+    return reset_icp_config_to_yaml()
 
 
 # ---- Zero-Touch Automation & Webhooks ----

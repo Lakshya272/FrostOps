@@ -26,7 +26,7 @@ from services.collectors import (
 )
 from services.db import run_store
 from services.hubspot import sync_to_hubspot
-from services.icp_config import icp_config
+from services.icp_config import get_icp_config
 from services.scorer import synthesize_and_score
 from services.slack import dispatch_slack_alert
 
@@ -95,36 +95,37 @@ DEMO_SEED_ACCOUNTS: list[AnalyzeAccountRequest] = [
 
 
 def _build_disqualified_score(reason: str, policy: RoutingPolicy) -> ScoreBreakdown:
+    cfg = get_icp_config()
     return ScoreBreakdown(
         total_score=5,
         tier="Tier 3 (Disqualified — Non-ICP)",
-        routing_queue=icp_config.routing_defaults.tiers.tier3_queue,
-        recommended_play=icp_config.plays.nurture.name,
+        routing_queue=cfg.routing_defaults.tiers.tier3_queue,
+        recommended_play=cfg.plays.nurture.name,
         components=[
             ScoreComponent(
                 key="revenue_icp",
-                label=icp_config.routing_defaults.pillar_labels.revenue_icp,
+                label=cfg.routing_defaults.pillar_labels.revenue_icp,
                 points=5,
                 max_points=policy.weight_revenue,
                 rationale=reason,
             ),
             ScoreComponent(
                 key="legacy_debt",
-                label=icp_config.routing_defaults.pillar_labels.legacy_debt,
+                label=cfg.routing_defaults.pillar_labels.legacy_debt,
                 points=0,
                 max_points=policy.weight_legacy_debt,
                 rationale="Heavy SEC/web collection skipped by non-ICP fast gate.",
             ),
             ScoreComponent(
                 key="gcp_ai",
-                label=icp_config.routing_defaults.pillar_labels.gcp_ai,
+                label=cfg.routing_defaults.pillar_labels.gcp_ai,
                 points=0,
                 max_points=policy.weight_gcp_ai,
                 rationale="Skipped by deterministic non-ICP ingress gate.",
             ),
             ScoreComponent(
                 key="buying_trigger",
-                label=icp_config.routing_defaults.pillar_labels.buying_trigger,
+                label=cfg.routing_defaults.pillar_labels.buying_trigger,
                 points=0,
                 max_points=policy.weight_exec_trigger,
                 rationale="Inbound profile routed out of Enterprise AE queue to protect speed-to-lead SLA.",
@@ -162,7 +163,7 @@ async def analyze_account(req: AnalyzeAccountRequest) -> AccountRunResult:
             so_what=f"Inbound lead automatically disqualified at ingress: {disq_reason}",
             why_now="Fast-gated in under 2 seconds without spending SEC, Tavily, or LLM credits.",
             buying_committee_roles=["Automated Marketing Nurture"],
-            tailored_opener=icp_config.persona.nurture_opener,
+            tailored_opener=get_icp_config().persona.nurture_opener,
         )
         sec_empty = SecFilingData(matched=False, note="Skipped by non-ICP fast gate.")
 

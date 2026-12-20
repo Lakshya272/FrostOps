@@ -240,3 +240,87 @@ export interface HealthResponse {
     slack: { status: string; mode: string; channel: string };
   };
 }
+
+export interface PlayDefinition {
+  name: string;
+  short_label: string;
+  pitch_focus: string;
+}
+
+export interface ICPConfig {
+  persona: {
+    company_name: string;
+    target_icp_label: string;
+    min_icp_revenue_billions: number;
+    nurture_opener: string;
+  };
+  llm: {
+    primary_model: string;
+    fallback_models: string[];
+    temperature: number;
+    http_timeout_ms: number;
+    failover_cooldown_seconds: number;
+    input_price_per_million_usd: number;
+    output_price_per_million_usd: number;
+  };
+  routing_defaults: {
+    tier1_cutoff: number;
+    tier2_cutoff: number;
+    weights: {
+      revenue_icp: number;
+      legacy_debt: number;
+      gcp_ai: number;
+      buying_trigger: number;
+    };
+    pillar_labels: {
+      revenue_icp: string;
+      legacy_debt: string;
+      gcp_ai: string;
+      buying_trigger: string;
+    };
+    tiers: {
+      tier1_name: string;
+      tier1_queue: string;
+      tier2_name: string;
+      tier2_queue: string;
+      tier3_name: string;
+      tier3_queue: string;
+    };
+  };
+  fast_gate: {
+    blocked_email_domains: string[];
+    blocked_tld_suffixes: string[];
+    blocked_title_keywords: string[];
+  };
+  collectors: {
+    timeout_seconds: number;
+    max_results_per_query: number;
+    tavily_queries: Array<{
+      bucket: "exec_trigger" | "gcp_cloud" | "ai_initiative" | "legacy_debt";
+      primary: string;
+      primary_ambiguous?: string | null;
+      time_range?: "day" | "week" | "month" | "year" | null;
+      fallback?: string | null;
+      fallback_ambiguous?: string | null;
+    }>;
+  };
+  plays: {
+    legacy_modernization: PlayDefinition;
+    cloud_ai_cosell: PlayDefinition;
+    enterprise_automation: PlayDefinition;
+    nurture: PlayDefinition;
+  };
+  guardrails: {
+    freshness_days: {
+      exec_trigger: number;
+      ai_initiative: number;
+      infrastructure: number;
+    };
+    max_opener_chars: number;
+    banned_buzzwords: string[];
+    forbidden_topics: {
+      when_legacy_absent: Array<{ pattern: string; label: string }>;
+      when_gcp_absent: Array<{ pattern: string; label: string }>;
+    };
+  };
+}

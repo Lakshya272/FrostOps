@@ -203,3 +203,26 @@ export async function notifySlack(runId: string): Promise<AccountRunResult> {
   });
   return handleJson<AccountRunResult>(res);
 }
+
+export async function fetchIcpConfig(): Promise<import("./types").ICPConfig> {
+  const res = await fetch(`${API_BASE}/api/config/icp`, { cache: "no-store" });
+  return handleJson<import("./types").ICPConfig>(res);
+}
+
+export async function updateIcpConfig(
+  cfg: import("./types").ICPConfig
+): Promise<import("./types").ICPConfig> {
+  const res = await fetch(`${API_BASE}/api/config/icp`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(cfg),
+  });
+  return handleJson<import("./types").ICPConfig>(res);
+}
+
+export async function resetIcpConfig(): Promise<import("./types").ICPConfig> {
+  const res = await fetch(`${API_BASE}/api/config/icp/reset`, {
+    method: "POST",
+  });
+  return handleJson<import("./types").ICPConfig>(res);
+}

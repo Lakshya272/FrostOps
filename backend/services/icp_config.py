@@ -149,7 +149,6 @@ def resolve_icp_config_path() -> Path:
     return candidates[0]
 
 
-@lru_cache(maxsize=4)
 def load_icp_config(config_path: str | None = None) -> ICPConfig:
     """Load and strictly validate config/icp_config.yaml via Pydantic v2."""
     path = Path(config_path) if config_path else resolve_icp_config_path()
@@ -164,4 +163,24 @@ def load_icp_config(config_path: str | None = None) -> ICPConfig:
     return ICPConfig.model_validate(raw)
 
 
-icp_config: ICPConfig = load_icp_config()
+_ACTIVE_ICP_CONFIG: ICPConfig = load_icp_config()
+icp_config: ICPConfig = _ACTIVE_ICP_CONFIG
+
+
+def get_icp_config() -> ICPConfig:
+    """Return the currently active ICPConfig (live-updated via UI or loaded from YAML)."""
+    return _ACTIVE_ICP_CONFIG
+
+
+def set_active_icp_config(new_cfg: ICPConfig) -> ICPConfig:
+    """Update the active in-memory ICPConfig immediately without restarting FastAPI."""
+    global _ACTIVE_ICP_CONFIG, icp_config
+    _ACTIVE_ICP_CONFIG = new_cfg
+    icp_config = new_cfg
+    return _ACTIVE_ICP_CONFIG
+
+
+def reset_icp_config_to_yaml() -> ICPConfig:
+    """Reload defaults cleanly from config/icp_config.yaml."""
+    fresh = load_icp_config()
+    return set_active_icp_config(fresh)

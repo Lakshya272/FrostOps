@@ -19,7 +19,7 @@ from models import (
     SignalExtractionOutput,
 )
 from services.gemini_client import generate_structured_json
-from services.icp_config import icp_config
+from services.icp_config import get_icp_config
 
 SIGNAL_EXTRACTION_INSTRUCTION = """You are a senior Enterprise Revenue Operations Research Analyst.
 Your ONLY job in this step is to extract strictly citation-grounded factual signals from SEC_DATA and COLLECTED_WEB_SOURCES.
@@ -39,10 +39,11 @@ STRICT RULES:
 - NEVER use em dashes or en dashes (do not use — or –)."""
 
 def _build_brief_system_instruction() -> str:
-    plays = icp_config.plays
-    buzzwords = ", ".join(icp_config.guardrails.banned_buzzwords)
+    cfg = get_icp_config()
+    plays = cfg.plays
+    buzzwords = ", ".join(cfg.guardrails.banned_buzzwords)
     return (
-        f"You are a Principal Enterprise GTM Strategist at an {icp_config.persona.company_name} "
+        f"You are a Principal Enterprise GTM Strategist at {cfg.persona.company_name} "
         f"writing an executive commercial brief and AE outreach opener.\n"
         "You will be given ONLY verified, pre-audited signals and a LOCKED recommended_play chosen deterministically by RevOps rules.\n\n"
         "STRICT SIGNAL-LOCKED RULES:\n"
@@ -56,7 +57,7 @@ def _build_brief_system_instruction() -> str:
         "   - so_what: Maximum 3 crisp sentences summarizing verified scale, concrete verified initiative, and exact fit for LOCKED_RECOMMENDED_PLAY.\n"
         "   - why_now: 1 to 2 direct sentences citing the concrete verified 2025/2026 catalyst.\n"
         "   - buying_committee_roles: 3 to 4 realistic enterprise buyer titles.\n"
-        f"   - tailored_opener: Maximum 2 crisp, ready-to-send sentences (STRICTLY under {icp_config.guardrails.max_opener_chars} characters total) "
+        f"   - tailored_opener: Maximum 2 crisp, ready-to-send sentences (STRICTLY under {cfg.guardrails.max_opener_chars} characters total) "
         "referencing concrete verified facts. Complete sentences only.\n"
         f"5. STYLE GUARDRAIL: Zero buzzwords (never use {buzzwords}). "
         "NEVER use em dashes or en dashes (— or –); use commas, periods, or colons."
@@ -66,11 +67,11 @@ def _build_brief_system_instruction() -> str:
 BRIEF_SYNTHESIS_INSTRUCTION = _build_brief_system_instruction()
 
 LEGACY_FORBIDDEN_PATTERNS = [
-    (item.pattern, item.label) for item in icp_config.guardrails.forbidden_topics.when_legacy_absent
+    (item.pattern, item.label) for item in get_icp_config().guardrails.forbidden_topics.when_legacy_absent
 ]
 
 GCP_FORBIDDEN_PATTERNS = [
-    (item.pattern, item.label) for item in icp_config.guardrails.forbidden_topics.when_gcp_absent
+    (item.pattern, item.label) for item in get_icp_config().guardrails.forbidden_topics.when_gcp_absent
 ]
 
 
@@ -158,9 +159,9 @@ def verify_and_filter_citations(
     return verified, len(verified), dropped
 
 
-EXEC_TRIGGER_MAX_AGE_DAYS = icp_config.guardrails.freshness_days.exec_trigger
-AI_SIGNAL_MAX_AGE_DAYS = icp_config.guardrails.freshness_days.ai_initiative
-INFRA_SIGNAL_MAX_AGE_DAYS = icp_config.guardrails.freshness_days.infrastructure
+EXEC_TRIGGER_MAX_AGE_DAYS = get_icp_config().guardrails.freshness_days.exec_trigger
+AI_SIGNAL_MAX_AGE_DAYS = get_icp_config().guardrails.freshness_days.ai_initiative
+INFRA_SIGNAL_MAX_AGE_DAYS = get_icp_config().guardrails.freshness_days.infrastructure
 
 
 def parse_signal_date(raw_date: str | None, source_url: str | None = None) -> date | None:
@@ -392,7 +393,7 @@ def compute_deterministic_score(
         leg_pts = w_leg
         leg_rationale = (
             f"Direct verified legacy modernization signal ({len(legacy_sigs)} cited) "
-            f"aligns with {icp_config.plays.legacy_modernization.short_label}."
+            f"aligns with {get_icp_config().plays.legacy_modernization.short_label}."
         )
     elif len(legacy_sigs) == 1 or len(legacy_evidence) >= 1:
         leg_pts = round(w_leg * 0.72)
@@ -483,8 +484,9 @@ def compute_deterministic_score(
     else:
         total_score = min(100, round((raw_sum / weight_sum) * 100))
 
-    # Deterministic Tier & Routing Queue driven by active RevOps Policy + icp_config.yaml
-    tiers = icp_config.routing_defaults.tiers
+    # Deterministic Tier & Routing Queue driven by active RevOps Policy + live ICP config
+    cfg = get_icp_config()
+    tiers = cfg.routing_defaults.tiers
     if total_score >= pol.tier1_cutoff:
         tier = tiers.tier1_name
         routing_queue = tiers.tier1_queue
@@ -495,11 +497,11 @@ def compute_deterministic_score(
         tier = tiers.tier3_name
         routing_queue = tiers.tier3_queue
 
-    # Deterministic Commercial Play Selection (strictly grounded in verified signals & icp_config.yaml)
-    plays = icp_config.plays
+    # Deterministic Commercial Play Selection (strictly grounded in verified signals & live ICP config)
+    plays = cfg.plays
     is_icp_revenue = (
         revenue_usd_billions is not None
-        and revenue_usd_billions >= icp_config.persona.min_icp_revenue_billions
+        and revenue_usd_billions >= cfg.persona.min_icp_revenue_billions
     )
     has_tech_or_exec = len(non_sec_signals) > 0
 
@@ -514,7 +516,7 @@ def compute_deterministic_score(
     else:
         recommended_play = plays.enterprise_automation.name
 
-    labels = icp_config.routing_defaults.pillar_labels
+    labels = cfg.routing_defaults.pillar_labels
     return ScoreBreakdown(
         total_score=total_score,
         tier=tier,
@@ -598,10 +600,11 @@ def _build_deterministic_fallback_brief(
         f"Verified public evidence highlights active execution on {top_title}, creating an immediate "
         f"opening for a scoped fixed-bid enterprise delivery conversation."
     )
+    cfg = get_icp_config()
     opener = (
         f"Noticed {company_name}'s recent focus on {top_title}. "
-        f"Our {icp_config.persona.company_name.lower()} delivers fixed-bid {play_short} programs for "
-        f"{icp_config.persona.target_icp_label.lower()}; open to a 15-minute scope review?"
+        f"{cfg.persona.company_name} delivers fixed-bid {play_short} programs for "
+        f"{cfg.persona.target_icp_label}; open to a 15-minute scope review?"
     )
     return ExecutiveBrief(
         so_what=_clean_editorial_copy(so_what),
@@ -784,10 +787,11 @@ async def synthesize_and_score(
         current_date_str=current_date_str,
         contact_title=contact_title,
     )
+    brief_system_inst = _build_brief_system_instruction()
     brief_out, usage2 = await asyncio.to_thread(
         generate_structured_json,
         brief_prompt,
-        BRIEF_SYNTHESIS_INSTRUCTION,
+        brief_system_inst,
         ExecutiveBrief,
     )
 

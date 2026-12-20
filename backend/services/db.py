@@ -65,6 +65,12 @@ CREATE TABLE IF NOT EXISTS watcher_events (
     hubspot_company_id TEXT,
     run_id TEXT
 );
+
+CREATE TABLE IF NOT EXISTS workspace_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    config_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -298,6 +304,33 @@ class RunStore:
             )
             await db.commit()
         return saved
+
+    # ---- Declarative Workspace ICP Config Persistence ----
+    async def get_workspace_icp_config(self) -> str | None:
+        await self.init()
+        async with aiosqlite.connect(self.db_path) as db:
+            cursor = await db.execute("SELECT config_json FROM workspace_config WHERE id = 1")
+            row = await cursor.fetchone()
+            return str(row[0]) if row else None
+
+    async def save_workspace_icp_config(self, config_json: str) -> None:
+        await self.init()
+        now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute(
+                """
+                INSERT OR REPLACE INTO workspace_config (id, config_json, updated_at)
+                VALUES (1, ?, ?)
+                """,
+                (config_json, now_utc),
+            )
+            await db.commit()
+
+    async def delete_workspace_icp_config(self) -> None:
+        await self.init()
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("DELETE FROM workspace_config WHERE id = 1")
+            await db.commit()
 
     # ---- HubSpot Auto-Watcher State ----
     async def is_watcher_processed(self, hubspot_company_id: str) -> bool:

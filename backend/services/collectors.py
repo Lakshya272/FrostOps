@@ -13,13 +13,13 @@ import httpx
 
 from config import settings
 from models import CollectedWebSource, SecFilingData, SecFilingLink
-from services.icp_config import icp_config
+from services.icp_config import get_icp_config
 
 logger = logging.getLogger(__name__)
 
-FREE_EMAIL_DOMAINS = {d.lower() for d in icp_config.fast_gate.blocked_email_domains}
-BLOCKED_TLD_SUFFIXES = tuple(s.lower() for s in icp_config.fast_gate.blocked_tld_suffixes)
-NON_ICP_TITLE_KEYWORDS = tuple(k.lower() for k in icp_config.fast_gate.blocked_title_keywords)
+FREE_EMAIL_DOMAINS = {d.lower() for d in get_icp_config().fast_gate.blocked_email_domains}
+BLOCKED_TLD_SUFFIXES = tuple(s.lower() for s in get_icp_config().fast_gate.blocked_tld_suffixes)
+NON_ICP_TITLE_KEYWORDS = tuple(k.lower() for k in get_icp_config().fast_gate.blocked_title_keywords)
 
 KNOWN_TICKER_HINTS: dict[str, str] = {
     "kroger": "KR",
@@ -127,7 +127,7 @@ CORPORATE_SUFFIX_STOP = {
 
 SEC_TICKERS_CACHE_FILE = settings.cache_dir / "sec_company_tickers.json"
 SEC_CACHE_TTL_SECONDS = 86400  # 24 hours
-COLLECTOR_TIMEOUT_SECONDS = icp_config.collectors.timeout_seconds
+COLLECTOR_TIMEOUT_SECONDS = get_icp_config().collectors.timeout_seconds
 
 
 @dataclass(frozen=True)
@@ -170,14 +170,19 @@ def check_inbound_fast_gate(
 
     check_domain = email_domain or (domain or "").strip().lower()
 
-    if check_domain in FREE_EMAIL_DOMAINS:
-        return True, f"Personal/free email domain ({check_domain}) fails {icp_config.persona.target_icp_label} ICP gate."
-    if any(check_domain.endswith(suf) for suf in BLOCKED_TLD_SUFFIXES):
+    cfg = get_icp_config()
+    free_domains = {d.lower() for d in cfg.fast_gate.blocked_email_domains}
+    blocked_tlds = tuple(s.lower() for s in cfg.fast_gate.blocked_tld_suffixes)
+    blocked_titles = tuple(k.lower() for k in cfg.fast_gate.blocked_title_keywords)
+
+    if check_domain in free_domains:
+        return True, f"Personal/free email domain ({check_domain}) fails {cfg.persona.target_icp_label} ICP gate."
+    if any(check_domain.endswith(suf) for suf in blocked_tlds):
         return True, f"Academic/non-commercial domain ({check_domain}) fails commercial enterprise ICP gate."
 
     if contact_title:
         lower_title = contact_title.strip().lower()
-        for kw in NON_ICP_TITLE_KEYWORDS:
+        for kw in blocked_titles:
             if re.search(rf"\b{re.escape(kw)}\b", lower_title):
                 return True, f"Non-buyer title ('{contact_title.strip()}') routed to automated nurture."
 
@@ -576,7 +581,7 @@ async def _run_tavily_query(
         "api_key": settings.tavily_api_key,
         "query": query,
         "search_depth": "basic",
-        "max_results": icp_config.collectors.max_results_per_query,
+        "max_results": get_icp_config().collectors.max_results_per_query,
     }
     if time_range:
         payload["time_range"] = time_range
@@ -663,7 +668,7 @@ async def collect_tavily_signals(entity: ResolvedEntity) -> tuple[list[Collected
     }
 
     queries: list[tuple[str, str, str | None, str | None]] = []
-    for tpl in icp_config.collectors.tavily_queries:
+    for tpl in get_icp_config().collectors.tavily_queries:
         raw_primary = tpl.primary_ambiguous if (is_short_ambiguous and tpl.primary_ambiguous) else tpl.primary
         raw_fallback = tpl.fallback_ambiguous if (is_short_ambiguous and tpl.fallback_ambiguous is not None) else tpl.fallback
         if is_short_ambiguous and tpl.primary_ambiguous and tpl.fallback_ambiguous is None:
